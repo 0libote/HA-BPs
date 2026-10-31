@@ -1,5 +1,5 @@
 {
-  "generated": "2026-10-22T22:45:40.916Z",
+  "generated": "2026-10-31T22:17:41.723Z",
   "blueprints": [
     {
       "slug": "bilresa-scroll-wheel",
@@ -1516,6 +1516,155 @@
       "manualUrl": "https://github.com/0libote/HA-BPs/blob/main/blueprints/doorbell-announcement.yaml",
       "docsMarkdown": "## Doorbell Multi-Speaker TTS Announcement\n[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F0libote%2FHA-BPs%2Fblob%2Fmain%2Fblueprints%2Fdoorbell-announcement.yaml)\n\nManual import URL:\n\n```text\nhttps://github.com/0libote/HA-BPs/blob/main/blueprints/doorbell-announcement.yaml\n```\n\nThis blueprint announces a press from any selected doorbell binary sensor on\none or more media players. Binary doorbell sensors and doorbell event entities\nare supported. The TTS entity, message, announcement volume, bounded playback\nwait and fallback volume are configurable. Optional conditions can suppress\nannouncements, and optional extra actions can add notifications or light effects.\n\n### Configure\n\n1. Import the blueprint and select **Create automation**.\n2. Select doorbell binary sensors, doorbell event entities, or both.\n3. Select a `tts` entity and the media players that should announce the press.\n4. Set the message, announcement volume and maximum playback wait. Previous\n   speaker volumes are restored by default; the fallback is used if unavailable.\n5. Optionally add conditions or extra actions, then save and test.\n\nThe blueprint calls each speaker separately so an error from one speaker does\nnot prevent the remaining speakers from being attempted. It waits for every\nspeaker to report new playback, including a fast speaker that has already\nfinished. If startup is not acknowledged within **Speaker Startup Wait**, it\nkeeps announcement volume for the full cleanup delay. A volume-only state\nupdate does not count as playback starting. It ignores additional\ndoorbell presses until the current run, including extra actions, finishes. An available TTS\nengine reporting `unknown` before first use is supported. If the engine is\nmissing or unavailable, speaker volumes are left alone and **Extra Actions**\nstill run, so notification fallbacks can remain useful. A zero cleanup delay\nmeans almost immediate cleanup; it does not create an unlimited playback wait.\n\n### Troubleshooting\n\n- No announcement: confirm the doorbell entity changes to `on`, and test the\n  selected `tts` entity with the speaker in **Developer tools > Actions**.\n- Message is cut off: increase **Delay Before Cleanup** and leave **Stop\n  Playback After Announcement** disabled. Playback state reporting depends on\n  the speaker integration; configure **Speaker Startup Wait** for slow players.\n- Wrong volume afterwards: check **Restore Previous Volume** and the fallback\n  **Volume After Announcement**. A deliberate volume change during playback is\n  left alone. Restoring volume does not generically resume an earlier media session.\n- Repeated rings during a run are ignored. A restart/reload interrupts cleanup;\n  Home Assistant cannot guarantee volume restoration across that interruption.\n\n[View the YAML](https://github.com/0libote/HA-BPs/blob/main/blueprints/doorbell-announcement.yaml)",
       "rawYaml": "blueprint:\n  name: Doorbell - Multi-Speaker TTS Announcement\n  author: 0libote\n  description: |\n    Announces a doorbell press on one or more media players.\n\n    Created by @0libote\n    GitHub: https://github.com/0libote/HA-BPs\n\n    Behaviour:\n    - Starts on a selected binary sensor OFF-to-ON or a fresh doorbell event.\n    - Sets every selected speaker to the announcement volume.\n    - Speaks the configured message on each speaker through the selected TTS\n      entity.\n    - After the configured delay, restores each speaker's previous volume\n      (or the configured fallback) and optionally stops playback.\n    - Supports optional conditions and extra actions.\n    - Ignores another press while the current announcement run is active.\n\n  domain: automation\n  source_url: https://github.com/0libote/HA-BPs/blob/main/blueprints/doorbell-announcement.yaml\n\n  homeassistant:\n    min_version: 2025.7.0\n\n  input:\n    doorbell:\n      name: Doorbell\n      icon: mdi:doorbell\n      collapsed: false\n      input:\n        doorbell_sensors:\n          name: Doorbell Sensors\n          default: []\n          description: Binary sensors that turn on when pressed. Leave empty when using Doorbell Events.\n          selector:\n            entity:\n              multiple: true\n              filter:\n                - domain: binary_sensor\n\n        doorbell_events:\n          name: Doorbell Events (Optional)\n          description: Event entities that publish a new timestamp on each ring. Configure sensors, events, or both.\n          default: []\n          selector:\n            entity:\n              multiple: true\n              filter:\n                - domain: event\n                  device_class: doorbell\n\n        extra_conditions:\n          name: Extra Conditions\n          description: Optional conditions such as quiet hours, presence, or house mode.\n          default: []\n          selector:\n            condition:\n\n    announcement:\n      name: Announcement\n      icon: mdi:account-voice\n      collapsed: false\n      input:\n        tts_entity:\n          name: Text-to-Speech Entity\n          description: Select the TTS entity that should generate the announcement.\n          selector:\n            entity:\n              filter:\n                - domain: tts\n\n        media_players:\n          name: Speakers\n          description: Select one or more media players for the announcement.\n          selector:\n            entity:\n              multiple: true\n              filter:\n                - domain: media_player\n\n        message:\n          name: Message\n          default: Someone is at the door.\n          selector:\n            text:\n              multiline: true\n\n        announcement_volume:\n          name: Announcement Volume\n          default: 0.6\n          selector:\n            number:\n              min: 0\n              max: 1\n              step: 0.05\n              mode: slider\n\n    cleanup:\n      name: After the Announcement\n      icon: mdi:volume-minus\n      collapsed: false\n      input:\n        startup_timeout:\n          name: Speaker Startup Wait\n          description: Maximum time for all available speakers to show new playback. If any speaker does not acknowledge it, keep announcement volume for the full cleanup delay instead of assuming it finished.\n          default: 5\n          selector:\n            number:\n              min: 0.1\n              max: 30\n              step: 0.1\n              unit_of_measurement: s\n              mode: box\n\n        cleanup_delay:\n          name: Delay Before Cleanup\n          description: Maximum playback wait after a short startup grace. Cleanup runs earlier when every speaker reports playback finished; increase this for longer messages.\n          default:\n            hours: 0\n            minutes: 0\n            seconds: 30\n          selector:\n            duration:\n\n        restore_previous_volume:\n          name: Restore Previous Volume\n          description: Restore each speaker's own volume; use Volume After Announcement when disabled or no previous volume is available.\n          default: true\n          selector:\n            boolean:\n\n        normal_volume:\n          name: Volume After Announcement\n          description: Fallback when no previous volume is known, or fixed volume when Restore Previous Volume is disabled.\n          default: 0.3\n          selector:\n            number:\n              min: 0\n              max: 1\n              step: 0.05\n              mode: slider\n\n        stop_after_announcement:\n          name: Stop Playback After Announcement\n          description: Stop any announcement audio still playing after the cleanup delay.\n          default: false\n          selector:\n            boolean:\n\n        extra_actions:\n          name: Extra Actions\n          description: Optional actions to run after speaker cleanup, such as a notification or light flash.\n          default: []\n          selector:\n            action:\n\nvariables:\n  speakers: !input media_players\n  restore_volume: !input restore_previous_volume\n  announcement_message: !input message\n  announcement_level: !input announcement_volume\n  normal_level: !input normal_volume\n  should_stop: !input stop_after_announcement\n  tts_provider: !input tts_entity\n  startup_timeout: !input startup_timeout\n  playback_timeout: !input cleanup_delay\n  playback_seconds: >\n    {% if playback_timeout is mapping %}\n      {% set duration = timedelta(**playback_timeout) %}\n    {% elif playback_timeout is number %}\n      {% set duration = timedelta(seconds=playback_timeout) %}\n    {% else %}\n      {% set duration = as_timedelta(playback_timeout) %}\n    {% endif %}\n    {{ [0.001, duration.total_seconds() if duration is not none else 30] | max }}\n\ntriggers:\n  - trigger: state\n    entity_id: !input doorbell_sensors\n    from: \"off\"\n    to: \"on\"\n    id: binary_ring\n  - trigger: state\n    entity_id: !input doorbell_events\n    not_to:\n      - unknown\n      - unavailable\n    id: event_ring\n\nconditions:\n  - condition: template\n    value_template: >\n      {{ trigger.id == 'binary_ring' or\n         (trigger.to_state is not none and trigger.from_state is not none and\n          trigger.to_state.state != trigger.from_state.state and\n          as_timestamp(trigger.to_state.state, 0) >= as_timestamp(trigger.to_state.last_changed) - 1 and\n          not trigger.to_state.attributes.get('restored', false) and\n          0 <= as_timestamp(now()) - as_timestamp(trigger.to_state.state, 0) < 30) }}\n\n  - condition: and\n    conditions: !input extra_conditions\n\nactions:\n  - variables:\n      available_speakers: >\n        {{ expand(speakers) | rejectattr('state', 'in', ['unknown', 'unavailable'])\n           | map(attribute='entity_id') | list\n           if states[tts_provider] is not none and not is_state(tts_provider, 'unavailable') else [] }}\n      playback_timed_out: false\n      previous_volumes: >\n        {% set ns = namespace(levels={}) %}\n        {% for speaker in expand(speakers) %}\n          {% if is_number(speaker.attributes.get('volume_level')) and\n                0 <= speaker.attributes.volume_level | float <= 1 %}\n            {% set ns.levels = dict(ns.levels, **{speaker.entity_id: speaker.attributes.volume_level}) %}\n          {% endif %}\n        {% endfor %}\n        {{ ns.levels }}\n\n  - repeat:\n      for_each: \"{{ available_speakers }}\"\n      sequence:\n        - if: \"{{ is_number(state_attr(repeat.item, 'volume_level')) }}\"\n          then:\n            - action: media_player.volume_set\n              continue_on_error: true\n              target:\n                entity_id: \"{{ repeat.item }}\"\n              data:\n                volume_level: \"{{ announcement_level }}\"\n\n  - variables:\n      playback_before: >\n        {% set ns = namespace(players={}) %}\n        {% for player in available_speakers %}\n          {% set speaker = states[player] %}\n          {% set ns.players = dict(ns.players, **{player:\n            dict(changed=as_timestamp(speaker.last_changed) if speaker is not none else 0,\n                 state=speaker.state if speaker is not none else 'unavailable',\n                 media=speaker.attributes.get('media_content_id') if speaker is not none else none)}) %}\n        {% endfor %}\n        {{ ns.players }}\n\n  - repeat:\n      for_each: \"{{ available_speakers }}\"\n      sequence:\n        - action: tts.speak\n          continue_on_error: true\n          target:\n            entity_id: !input tts_entity\n          data:\n            cache: true\n            media_player_entity_id: \"{{ repeat.item }}\"\n            message: \"{{ announcement_message }}\"\n\n  - if: \"{{ available_speakers | count > 0 }}\"\n    then:\n      - alias: Wait for every speaker to acknowledge new playback or become unavailable\n        wait_template: >\n          {% set ns = namespace(started=true) %}\n          {% for player in available_speakers %}\n            {% set speaker = states[player] %}\n            {% set previous = playback_before.get(player) %}\n            {% if speaker is not none and speaker.state not in ['unknown', 'unavailable'] and\n                  previous is not none and\n                  as_timestamp(speaker.last_changed) <= previous.changed and\n                  speaker.attributes.get('media_content_id') == previous.media %}\n              {% set ns.started = false %}\n            {% endif %}\n          {% endfor %}\n          {{ ns.started }}\n        timeout: \"{{ [0.001, startup_timeout | float(5)] | max }}\"\n        continue_on_timeout: true\n      - variables:\n          startup_confirmed: \"{{ wait.completed }}\"\n      - if: \"{{ startup_confirmed }}\"\n        then:\n          - alias: Wait for playback completion with a bounded timeout\n            wait_template: >\n              {{ expand(available_speakers) | selectattr('state', 'in', ['playing', 'buffering']) | list | count == 0 }}\n            timeout: \"{{ playback_seconds }}\"\n            continue_on_timeout: true\n          - variables:\n              playback_timed_out: \"{{ not wait.completed }}\"\n        else:\n          - alias: Preserve volume for the full bound when playback was not acknowledged\n            delay: \"{{ playback_seconds }}\"\n          - variables:\n              playback_timed_out: true\n\n      - repeat:\n          for_each: \"{{ available_speakers }}\"\n          sequence:\n            - condition: template\n              value_template: \"{{ states(repeat.item) not in ['unknown', 'unavailable'] }}\"\n            - if: >\n                {{ should_stop and playback_timed_out and\n                   states(repeat.item) in ['playing', 'buffering'] and\n                   (playback_before[repeat.item].state not in ['playing', 'buffering'] or\n                    state_attr(repeat.item, 'media_content_id') != playback_before[repeat.item].media) }}\n              then:\n                - action: media_player.media_stop\n                  continue_on_error: true\n                  target:\n                    entity_id: \"{{ repeat.item }}\"\n            - if: >\n                {{ is_number(state_attr(repeat.item, 'volume_level')) and\n                   (state_attr(repeat.item, 'volume_level') | float - announcement_level | float) | abs < 0.01 }}\n              then:\n                - action: media_player.volume_set\n                  continue_on_error: true\n                  target:\n                    entity_id: \"{{ repeat.item }}\"\n                  data:\n                    volume_level: >\n                      {{ previous_volumes.get(repeat.item, normal_level)\n                         if restore_volume else normal_level }}\n\n  - choose: []\n    default: !input extra_actions\n\nmode: single\nmax_exceeded: silent\n\ntrace:\n  stored_traces: 20\n"
+    },
+    {
+      "slug": "everyone-left-lights-off",
+      "file": "everyone-left-lights-off.yaml",
+      "name": "Everyone Left - Turn Off Lights",
+      "author": "0libote",
+      "description": "Turn selected lights off when everyone has left home.\n\nCreated by @0libote\nGitHub: https://github.com/0libote/HA-BPs\n\nBehaviour:\n- Triggers when any selected person or sensor leaves home, on start,\n  or on automation reload.\n- Only acts when every selected presence entity is away and none are\n  unknown or unavailable.\n- Only switches off lights that are currently on. It never turns\n  anything on and never changes brightness, colour, scenes, or other\n  automation state.\n- Rechecks presence immediately before each light, so someone returning\n  mid-run protects the remaining lights.\n- Supports extra user conditions.",
+      "domain": "automation",
+      "source_url": "https://github.com/0libote/HA-BPs/blob/main/blueprints/everyone-left-lights-off.yaml",
+      "min_version": "2025.7.0",
+      "sections": [
+        {
+          "key": "presence",
+          "name": "People",
+          "icon": "mdi:account-group",
+          "collapsed": false,
+          "description": "",
+          "fields": [
+            {
+              "key": "presence_sensor",
+              "name": "People or Presence Sensors",
+              "description": "Select person, device_tracker, or presence/occupancy/motion binary sensors.\nEvery selected entity must be away (not home / off) before lights are\nswitched off. Unknown or unavailable entities block switch-off.\n",
+              "default": null,
+              "selectorType": "entity",
+              "selector": {
+                "multiple": true,
+                "filter": [
+                  {
+                    "domain": "person"
+                  },
+                  {
+                    "domain": "device_tracker"
+                  },
+                  {
+                    "domain": "binary_sensor",
+                    "device_class": "presence"
+                  },
+                  {
+                    "domain": "binary_sensor",
+                    "device_class": "occupancy"
+                  },
+                  {
+                    "domain": "binary_sensor",
+                    "device_class": "motion"
+                  }
+                ]
+              },
+              "raw": {
+                "name": "People or Presence Sensors",
+                "description": "Select person, device_tracker, or presence/occupancy/motion binary sensors.\nEvery selected entity must be away (not home / off) before lights are\nswitched off. Unknown or unavailable entities block switch-off.\n",
+                "selector": {
+                  "entity": {
+                    "multiple": true,
+                    "filter": [
+                      {
+                        "domain": "person"
+                      },
+                      {
+                        "domain": "device_tracker"
+                      },
+                      {
+                        "domain": "binary_sensor",
+                        "device_class": "presence"
+                      },
+                      {
+                        "domain": "binary_sensor",
+                        "device_class": "occupancy"
+                      },
+                      {
+                        "domain": "binary_sensor",
+                        "device_class": "motion"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "key": "lights",
+          "name": "Lighting",
+          "icon": "mdi:lightbulb-group-off-outline",
+          "collapsed": false,
+          "description": "",
+          "fields": [
+            {
+              "key": "target_lights",
+              "name": "Lights to Turn Off",
+              "description": "These lights are only ever switched off by this blueprint.",
+              "default": null,
+              "selectorType": "entity",
+              "selector": {
+                "multiple": true,
+                "filter": [
+                  {
+                    "domain": "light"
+                  }
+                ]
+              },
+              "raw": {
+                "name": "Lights to Turn Off",
+                "description": "These lights are only ever switched off by this blueprint.",
+                "selector": {
+                  "entity": {
+                    "multiple": true,
+                    "filter": [
+                      {
+                        "domain": "light"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "key": "options",
+          "name": "Options",
+          "icon": "mdi:cog",
+          "collapsed": true,
+          "description": "",
+          "fields": [
+            {
+              "key": "extra_conditions",
+              "name": "Extra Conditions",
+              "description": "Optional conditions such as time of day or house mode.",
+              "default": [],
+              "selectorType": "condition",
+              "selector": {},
+              "raw": {
+                "name": "Extra Conditions",
+                "description": "Optional conditions such as time of day or house mode.",
+                "default": [],
+                "selector": {
+                  "condition": null
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "fieldCount": 3,
+      "githubUrl": "https://github.com/0libote/HA-BPs/blob/main/blueprints/everyone-left-lights-off.yaml",
+      "importUrl": "https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F0libote%2FHA-BPs%2Fblob%2Fmain%2Fblueprints%2Feveryone-left-lights-off.yaml",
+      "manualUrl": "https://github.com/0libote/HA-BPs/blob/main/blueprints/everyone-left-lights-off.yaml",
+      "docsMarkdown": "## Everyone Left - Turn Off Lights\n[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F0libote%2FHA-BPs%2Fblob%2Fmain%2Fblueprints%2Feveryone-left-lights-off.yaml)\n\nManual import URL:\n\n```text\nhttps://github.com/0libote/HA-BPs/blob/main/blueprints/everyone-left-lights-off.yaml\n```\n\nThis switches selected lights off once every selected person has left home.\nIt mirrors a Life360-style \"everyone away\" automation, but as a reusable\nblueprint for any person, device tracker or presence sensor. It never turns a\nlight on and never changes brightness, colour, scenes or another automation.\n\n### Configure\n\n1. Import the blueprint and select **Create automation**.\n2. Select one or more person, device tracker, or presence/occupancy/motion\n   sensors. Every selected entity must be away before anything switches off.\n3. Select the lights that may be switched off.\n4. Optionally add extra conditions, then save and test by leaving with a\n   short extra condition first.\n\nUnknown or unavailable presence entities block switch-off so a tracker fault\ncannot darken the house by mistake. Presence is rechecked immediately before\neach light, so someone returning mid-run protects the remaining lights.\n\n### Troubleshooting\n\n- Lights remain on: confirm every selected entity is away (`not_home` for\n  people/trackers, `off` for binary sensors); unknown or unavailable\n  entities intentionally block switch-off.\n- Lights turn off at the wrong time: check that all expected people/sensors\n  are selected. A single missing tracker means \"everyone away\" never becomes\n  true.\n- Test with one light first, then restore the full list.\n\n[View the YAML](https://github.com/0libote/HA-BPs/blob/main/blueprints/everyone-left-lights-off.yaml)",
+      "rawYaml": "blueprint:\n  name: Everyone Left - Turn Off Lights\n  author: 0libote\n  description: |\n    Turn selected lights off when everyone has left home.\n\n    Created by @0libote\n    GitHub: https://github.com/0libote/HA-BPs\n\n    Behaviour:\n    - Triggers when any selected person or sensor leaves home, on start,\n      or on automation reload.\n    - Only acts when every selected presence entity is away and none are\n      unknown or unavailable.\n    - Only switches off lights that are currently on. It never turns\n      anything on and never changes brightness, colour, scenes, or other\n      automation state.\n    - Rechecks presence immediately before each light, so someone returning\n      mid-run protects the remaining lights.\n    - Supports extra user conditions.\n\n  domain: automation\n  source_url: https://github.com/0libote/HA-BPs/blob/main/blueprints/everyone-left-lights-off.yaml\n\n  homeassistant:\n    min_version: 2025.7.0\n\n  input:\n    presence:\n      name: People\n      icon: mdi:account-group\n      collapsed: false\n      input:\n        presence_sensor:\n          name: People or Presence Sensors\n          description: |\n            Select person, device_tracker, or presence/occupancy/motion binary sensors.\n            Every selected entity must be away (not home / off) before lights are\n            switched off. Unknown or unavailable entities block switch-off.\n          selector:\n            entity:\n              multiple: true\n              filter:\n                - domain: person\n                - domain: device_tracker\n                - domain: binary_sensor\n                  device_class: presence\n                - domain: binary_sensor\n                  device_class: occupancy\n                - domain: binary_sensor\n                  device_class: motion\n\n    lights:\n      name: Lighting\n      icon: mdi:lightbulb-group-off-outline\n      collapsed: false\n      input:\n        target_lights:\n          name: Lights to Turn Off\n          description: These lights are only ever switched off by this blueprint.\n          selector:\n            entity:\n              multiple: true\n              filter:\n                - domain: light\n\n    options:\n      name: Options\n      icon: mdi:cog\n      collapsed: true\n      input:\n        extra_conditions:\n          name: Extra Conditions\n          description: Optional conditions such as time of day or house mode.\n          default: []\n          selector:\n            condition:\n\nvariables:\n  presence_sensors: !input presence_sensor\n  target_lights: !input target_lights\n\ntriggers:\n  - trigger: state\n    entity_id: !input presence_sensor\n    from: home\n    id: someone_left\n\n  - trigger: state\n    entity_id: !input presence_sensor\n    from: \"on\"\n    id: presence_cleared\n\n  - trigger: homeassistant\n    event: start\n    id: home_assistant_started\n\n  - trigger: event\n    event_type: automation_reloaded\n    id: automations_reloaded\n\nconditions: !input extra_conditions\n\nactions:\n  - condition: template\n    value_template: >\n      {{ trigger is defined and trigger.id is defined and trigger.id in\n         ['someone_left', 'presence_cleared', 'home_assistant_started',\n          'automations_reloaded'] }}\n\n  - alias: Only when every selected presence entity exists and none are faulted\n    condition: template\n    value_template: >\n      {{ (presence_sensors | count) > 0\n         and (expand(presence_sensors) | count >= presence_sensors | unique | list | count)\n         and (expand(presence_sensors) | selectattr('state', 'in', ['unknown', 'unavailable']) | list | count) == 0 }}\n\n  - alias: Every selected presence entity must be away\n    condition: template\n    value_template: >\n      {{ (expand(presence_sensors) | selectattr('state', 'in', ['home', 'on']) | list | count) == 0 }}\n\n  - alias: Only act if at least one selected light is still on\n    condition: template\n    value_template: >\n      {{ (expand(target_lights) | selectattr('state', 'eq', 'on') | list | count) > 0 }}\n\n  - repeat:\n      for_each: \"{{ expand(target_lights) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}\"\n      sequence:\n        - alias: Recheck everyone is still away before each light\n          condition: template\n          value_template: >\n            {{ expand(presence_sensors) | count >= presence_sensors | unique | list | count and\n               expand(presence_sensors) | selectattr('state', 'in', ['unknown', 'unavailable']) | list | count == 0 and\n               expand(presence_sensors) | selectattr('state', 'in', ['home', 'on']) | list | count == 0 and\n               is_state(repeat.item, 'on') }}\n        - action: light.turn_off\n          continue_on_error: true\n          target:\n            entity_id: \"{{ repeat.item }}\"\n\nmode: single\nmax_exceeded: silent\n\ntrace:\n  stored_traces: 20\n"
     },
     {
       "slug": "forgot-to-turn-off",

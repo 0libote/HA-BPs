@@ -235,6 +235,46 @@ are treated as occupied so a sensor fault cannot cause an automatic switch-off.
 
 [View the YAML](forgot-to-turn-off.yaml)
 
+## Everyone Left - Turn Off Lights
+
+[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F0libote%2FHA-BPs%2Fblob%2Fmain%2Fblueprints%2Feveryone-left-lights-off.yaml)
+
+Manual import URL:
+
+```text
+https://github.com/0libote/HA-BPs/blob/main/blueprints/everyone-left-lights-off.yaml
+```
+
+This switches selected lights off once every selected person has left home.
+It mirrors a Life360-style "everyone away" automation, but as a reusable
+blueprint for any person, device tracker or presence sensor. It never turns a
+light on and never changes brightness, colour, scenes or another automation.
+
+### Configure
+
+1. Import the blueprint and select **Create automation**.
+2. Select one or more person, device tracker, or presence/occupancy/motion
+   sensors. Every selected entity must be away before anything switches off.
+3. Select the lights that may be switched off.
+4. Optionally add extra conditions, then save and test by leaving with a
+   short extra condition first.
+
+Unknown or unavailable presence entities block switch-off so a tracker fault
+cannot darken the house by mistake. Presence is rechecked immediately before
+each light, so someone returning mid-run protects the remaining lights.
+
+### Troubleshooting
+
+- Lights remain on: confirm every selected entity is away (`not_home` for
+  people/trackers, `off` for binary sensors); unknown or unavailable
+  entities intentionally block switch-off.
+- Lights turn off at the wrong time: check that all expected people/sensors
+  are selected. A single missing tracker means "everyone away" never becomes
+  true.
+- Test with one light first, then restore the full list.
+
+[View the YAML](everyone-left-lights-off.yaml)
+
 ## Using the blueprints together
 
 Use one motion-lighting automation per set of lights. BILRESA is the manual

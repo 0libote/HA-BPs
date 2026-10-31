@@ -1,0 +1,147 @@
+blueprint:
+  name: Everyone Left - Turn Off Lights
+  author: 0libote
+  description: |
+    Turn selected lights off when everyone has left home.
+
+    Created by @0libote
+    GitHub: https://github.com/0libote/HA-BPs
+
+    Behaviour:
+    - Triggers when any selected person or sensor leaves home, on start,
+      or on automation reload.
+    - Only acts when every selected presence entity is away and none are
+      unknown or unavailable.
+    - Only switches off lights that are currently on. It never turns
+      anything on and never changes brightness, colour, scenes, or other
+      automation state.
+    - Rechecks presence immediately before each light, so someone returning
+      mid-run protects the remaining lights.
+    - Supports extra user conditions.
+
+  domain: automation
+  source_url: https://github.com/0libote/HA-BPs/blob/main/blueprints/everyone-left-lights-off.yaml
+
+  homeassistant:
+    min_version: 2025.7.0
+
+  input:
+    presence:
+      name: People
+      icon: mdi:account-group
+      collapsed: false
+      input:
+        presence_sensor:
+          name: People or Presence Sensors
+          description: |
+            Select person, device_tracker, or presence/occupancy/motion binary sensors.
+            Every selected entity must be away (not home / off) before lights are
+            switched off. Unknown or unavailable entities block switch-off.
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: person
+                - domain: device_tracker
+                - domain: binary_sensor
+                  device_class: presence
+                - domain: binary_sensor
+                  device_class: occupancy
+                - domain: binary_sensor
+                  device_class: motion
+
+    lights:
+      name: Lighting
+      icon: mdi:lightbulb-group-off-outline
+      collapsed: false
+      input:
+        target_lights:
+          name: Lights to Turn Off
+          description: These lights are only ever switched off by this blueprint.
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: light
+
+    options:
+      name: Options
+      icon: mdi:cog
+      collapsed: true
+      input:
+        extra_conditions:
+          name: Extra Conditions
+          description: Optional conditions such as time of day or house mode.
+          default: []
+          selector:
+            condition:
+
+variables:
+  presence_sensors: !input presence_sensor
+  target_lights: !input target_lights
+
+triggers:
+  - trigger: state
+    entity_id: !input presence_sensor
+    from: home
+    id: someone_left
+
+  - trigger: state
+    entity_id: !input presence_sensor
+    from: "on"
+    id: presence_cleared
+
+  - trigger: homeassistant
+    event: start
+    id: home_assistant_started
+
+  - trigger: event
+    event_type: automation_reloaded
+    id: automations_reloaded
+
+conditions: !input extra_conditions
+
+actions:
+  - condition: template
+    value_template: >
+      {{ trigger is defined and trigger.id is defined and trigger.id in
+         ['someone_left', 'presence_cleared', 'home_assistant_started',
+          'automations_reloaded'] }}
+
+  - alias: Only when every selected presence entity exists and none are faulted
+    condition: template
+    value_template: >
+      {{ (presence_sensors | count) > 0
+         and (expand(presence_sensors) | count >= presence_sensors | unique | list | count)
+         and (expand(presence_sensors) | selectattr('state', 'in', ['unknown', 'unavailable']) | list | count) == 0 }}
+
+  - alias: Every selected presence entity must be away
+    condition: template
+    value_template: >
+      {{ (expand(presence_sensors) | selectattr('state', 'in', ['home', 'on']) | list | count) == 0 }}
+
+  - alias: Only act if at least one selected light is still on
+    condition: template
+    value_template: >
+      {{ (expand(target_lights) | selectattr('state', 'eq', 'on') | list | count) > 0 }}
+
+  - repeat:
+      for_each: "{{ expand(target_lights) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}"
+      sequence:
+        - alias: Recheck everyone is still away before each light
+          condition: template
+          value_template: >
+            {{ expand(presence_sensors) | count >= presence_sensors | unique | list | count and
+               expand(presence_sensors) | selectattr('state', 'in', ['unknown', 'unavailable']) | list | count == 0 and
+               expand(presence_sensors) | selectattr('state', 'in', ['home', 'on']) | list | count == 0 and
+               is_state(repeat.item, 'on') }}
+        - action: light.turn_off
+          continue_on_error: true
+          target:
+            entity_id: "{{ repeat.item }}"
+
+mode: single
+max_exceeded: silent
+
+trace:
+  stored_traces: 20

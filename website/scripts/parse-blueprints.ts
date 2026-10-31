@@ -48,6 +48,7 @@ function titleToSlugFile(title: string): string | null {
   if (lower.includes('bilresa')) return 'bilresa-scroll-wheel.yaml';
   if (lower.includes('myggspray')) return 'myggspray-auto-lights.yaml';
   if (lower.includes('forgot')) return 'forgot-to-turn-off.yaml';
+  if (lower.includes('everyone left')) return 'everyone-left-lights-off.yaml';
   return null;
 }
 
