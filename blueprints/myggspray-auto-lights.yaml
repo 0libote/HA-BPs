@@ -17,6 +17,8 @@ blueprint:
       separate detectors that expose light-level entities.
     - Sends brightness and colour in the same light.turn_on call, avoiding an
       intentional "turn on, then dim/recolour" sequence.
+    - Retries switch-on up to three times when lights are slow to report back,
+      instead of abandoning the session after a single attempt.
     - Turns the lights back off after occupancy has stayed continuously clear
       for the configured time.
     - Remembers each light's latest normal ON brightness/colour while idle and
@@ -517,48 +519,51 @@ actions:
               seconds: 2
             continue_on_timeout: false
           - repeat:
-              for_each: "{{ target_lights }}"
+              while: "{{ expand(target_lights) | rejectattr('state', 'eq', 'on') | list | count > 0 and repeat.index <= 3 }}"
               sequence:
-                - condition: template
-                  value_template: >
-                    {{ is_state(repeat.item, 'off') and
-                       expand(motion_sensors) | count >= motion_sensors | unique | list | count and
-                       expand(motion_sensors) | rejectattr('state', 'in', ['on', 'off']) | list | count == 0 and
-                       expand(motion_sensors) | selectattr('state', 'eq', 'on') | list | count > 0 and
-                       expand(manual_override) | count >= manual_override | unique | list | count and
-                       expand(manual_override) | rejectattr('state', 'eq', 'off') | list | count == 0 }}
-                - variables:
-                    light_data: >
-                      {% set base = dict(brightness_pct=automation_brightness_pct,
-                                         transition=automation_turn_on_transition) %}
-                      {% set modes = state_attr(repeat.item, 'supported_color_modes') or [] %}
-                      {% if automation_colour_mode == 'rgb' and
-                            modes | select('in', ['rgb', 'rgbw', 'rgbww', 'hs', 'xy']) | list | count > 0 %}
-                        {{ dict(base, rgb_color=automation_rgb_colour) }}
-                      {% elif automation_colour_mode == 'temperature' and 'color_temp' in modes %}
-                        {% set low = state_attr(repeat.item, 'min_color_temp_kelvin') | int(2000) %}
-                        {% set high = state_attr(repeat.item, 'max_color_temp_kelvin') | int(6500) %}
-                        {{ dict(base, color_temp_kelvin=[high, [low, automation_colour_temperature | int] | max] | min) }}
-                      {% elif modes == ['onoff'] %}
-                        {{ dict() }}
-                      {% else %}
-                        {{ base }}
-                      {% endif %}
-                - action: light.turn_on
-                  continue_on_error: true
-                  target:
-                    entity_id: "{{ repeat.item }}"
-                  data: "{{ light_data }}"
-          - alias: Wait for light state feedback or an intervening override/fault
-            wait_template: >
-              {{ expand(target_lights) | rejectattr('state', 'eq', 'on') | list | count == 0 or
-                 expand(manual_override) | count < manual_override | unique | list | count or
-                 expand(motion_sensors) | count < motion_sensors | unique | list | count or
-                 expand(manual_override) | rejectattr('state', 'eq', 'off') | list | count > 0 or
-                 expand(motion_sensors) | rejectattr('state', 'in', ['on', 'off']) | list | count > 0 }}
-            timeout:
-              seconds: 5
-            continue_on_timeout: true
+                - repeat:
+                    for_each: "{{ target_lights }}"
+                    sequence:
+                      - if: >
+                          {{ is_state(repeat.item, 'off') and
+                             expand(motion_sensors) | count >= motion_sensors | unique | list | count and
+                             expand(motion_sensors) | rejectattr('state', 'in', ['on', 'off']) | list | count == 0 and
+                             expand(motion_sensors) | selectattr('state', 'eq', 'on') | list | count > 0 and
+                             expand(manual_override) | count >= manual_override | unique | list | count and
+                             expand(manual_override) | rejectattr('state', 'eq', 'off') | list | count == 0 }}
+                        then:
+                          - variables:
+                              light_data: >
+                                {% set base = dict(brightness_pct=automation_brightness_pct,
+                                                   transition=automation_turn_on_transition) %}
+                                {% set modes = state_attr(repeat.item, 'supported_color_modes') or [] %}
+                                {% if automation_colour_mode == 'rgb' and
+                                      modes | select('in', ['rgb', 'rgbw', 'rgbww', 'hs', 'xy']) | list | count > 0 %}
+                                  {{ dict(base, rgb_color=automation_rgb_colour) }}
+                                {% elif automation_colour_mode == 'temperature' and 'color_temp' in modes %}
+                                  {% set low = state_attr(repeat.item, 'min_color_temp_kelvin') | int(2000) %}
+                                  {% set high = state_attr(repeat.item, 'max_color_temp_kelvin') | int(6500) %}
+                                  {{ dict(base, color_temp_kelvin=[high, [low, automation_colour_temperature | int] | max] | min) }}
+                                {% elif modes == ['onoff'] %}
+                                  {{ dict() }}
+                                {% else %}
+                                  {{ base }}
+                                {% endif %}
+                          - action: light.turn_on
+                            continue_on_error: true
+                            target:
+                              entity_id: "{{ repeat.item }}"
+                            data: "{{ light_data }}"
+                - alias: Wait for light state feedback or an intervening override/fault
+                  wait_template: >
+                    {{ expand(target_lights) | rejectattr('state', 'eq', 'on') | list | count == 0 or
+                       expand(manual_override) | count < manual_override | unique | list | count or
+                       expand(motion_sensors) | count < motion_sensors | unique | list | count or
+                       expand(manual_override) | rejectattr('state', 'eq', 'off') | list | count > 0 or
+                       expand(motion_sensors) | rejectattr('state', 'in', ['on', 'off']) | list | count > 0 }}
+                  timeout:
+                    seconds: 5
+                  continue_on_timeout: true
           - if: >
               {{ not wait.completed or
                  expand(target_lights) | rejectattr('state', 'eq', 'on') | list | count > 0 or
@@ -571,7 +576,7 @@ actions:
                 continue_on_error: true
                 target:
                   entity_id: "{{ active_scene_entity }}"
-              - stop: Activation was incomplete or interrupted; release control and leave lights alone.
+              - stop: Activation was incomplete after 3 attempts; release control and leave lights alone.
 
 mode: queued
 max: 100

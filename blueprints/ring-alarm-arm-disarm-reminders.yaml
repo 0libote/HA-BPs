@@ -1,0 +1,300 @@
+blueprint:
+  name: Alarm - Arm/Disarm Reminders with Notification Actions
+  author: 0libote
+  description: |
+    Reminds household members to disarm the alarm on arrival and to arm it
+    when everyone has left, with notification buttons that arm or disarm
+    directly.
+
+    Created by @0libote
+    GitHub: https://github.com/0libote/HA-BPs
+
+    Behaviour:
+    - Arrival: when any selected household member arrives home while the alarm
+      is armed (or arming/pending/triggered), notifies the arrival targets
+      with a Disarm button.
+    - Empty: when a household member leaves and every selected member is away
+      while the alarm is disarmed, notifies the empty targets with Arm Home
+      and Arm Away buttons.
+    - Quick actions: handles the Disarm / Arm Home / Arm Away notification
+      buttons and runs the matching alarm command. Button actions always
+      work, even when extra conditions block the reminders.
+    - Never arms or disarms on its own; it only sends reminders and acts on
+      explicit button presses.
+    - Unknown or unavailable presence entities block the empty reminder so a
+      tracker fault cannot nag or mislead.
+
+    Designed for the Home Assistant companion app: the reminder data carries
+    critical push options and action buttons. Other notifiers receive the
+    same title and message; platform-specific keys they do not understand
+    are ignored by their integration.
+
+  domain: automation
+  source_url: https://github.com/0libote/HA-BPs/blob/main/blueprints/ring-alarm-arm-disarm-reminders.yaml
+
+  homeassistant:
+    min_version: 2025.7.0
+
+  input:
+    alarm:
+      name: Alarm
+      icon: mdi:shield
+      collapsed: false
+      input:
+        alarm_panel:
+          name: Alarm Panel
+          description: The alarm control panel to monitor and control.
+          selector:
+            entity:
+              filter:
+                - domain: alarm_control_panel
+
+    household:
+      name: Household
+      icon: mdi:account-group
+      collapsed: false
+      input:
+        household_members:
+          name: Household Members
+          description: |
+            Select person, device_tracker, or presence/occupancy/motion binary sensors.
+            Arrival is any member becoming home (or on). Empty is every member
+            away. Unknown or unavailable members block the empty reminder.
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: person
+                - domain: device_tracker
+                - domain: binary_sensor
+                  device_class: presence
+                - domain: binary_sensor
+                  device_class: occupancy
+                - domain: binary_sensor
+                  device_class: motion
+
+    arrival:
+      name: Arrival Reminder
+      icon: mdi:bell-ring
+      collapsed: false
+      input:
+        arrival_notify_targets:
+          name: Arrival Notification Targets
+          description: Notify entities told to disarm when someone arrives. Leave empty to skip the arrival reminder.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: notify
+
+        dashboard_path:
+          name: Dashboard Path
+          description: Opened when the reminder notification is tapped.
+          default: /dashboard-main/alarm
+          selector:
+            text:
+
+    empty:
+      name: Empty Reminder
+      icon: mdi:bell-ring-outline
+      collapsed: false
+      input:
+        empty_notify_targets:
+          name: Empty Notification Targets
+          description: Notify entities told to arm when everyone has left. Leave empty to skip the empty reminder.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: notify
+
+    options:
+      name: Options
+      icon: mdi:cog
+      collapsed: true
+      input:
+        extra_conditions:
+          name: Extra Conditions
+          description: Optional conditions gating the arrival and empty reminders. Notification button actions always work.
+          default: []
+          selector:
+            condition:
+
+variables:
+  alarm_entity: !input alarm_panel
+  household: !input household_members
+  arrival_targets: !input arrival_notify_targets
+  empty_targets: !input empty_notify_targets
+  dashboard_path: !input dashboard_path
+
+triggers:
+  - trigger: state
+    entity_id: !input household_members
+    to: home
+    id: household_arrived
+
+  - trigger: state
+    entity_id: !input household_members
+    to: "on"
+    id: presence_arrived
+
+  - trigger: state
+    entity_id: !input household_members
+    from: home
+    id: household_left
+
+  - trigger: state
+    entity_id: !input household_members
+    from: "on"
+    id: presence_cleared
+
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: RING_DISARM
+    id: quick_disarm
+
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: RING_ARM_HOME
+    id: quick_arm_home
+
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: RING_ARM_AWAY
+    id: quick_arm_away
+
+conditions: []
+
+actions:
+  - condition: template
+    value_template: >
+      {{ trigger is defined and trigger.id is defined and trigger.id in
+         ['household_arrived', 'presence_arrived', 'household_left',
+          'presence_cleared', 'quick_disarm', 'quick_arm_home',
+          'quick_arm_away'] }}
+
+  - choose:
+      - alias: Arrival reminder with Disarm button
+        conditions:
+          - condition: template
+            value_template: "{{ trigger.id in ['household_arrived', 'presence_arrived'] }}"
+          - condition: template
+            value_template: "{{ (arrival_targets | count) > 0 }}"
+          - condition: template
+            value_template: >
+              {{ states(alarm_entity) in
+                 ['armed_away', 'armed_home', 'armed_night', 'armed_vacation',
+                  'arming', 'pending', 'triggered'] }}
+          - condition: and
+            conditions: !input extra_conditions
+        sequence:
+          - variables:
+              arriver_name: >
+                {{ trigger.to_state.attributes.friendly_name
+                   if trigger.to_state is not none
+                   and trigger.to_state.attributes.get('friendly_name') is not none
+                   else trigger.entity_id }}
+              alarm_state_label: >
+                {{ {'armed_home': 'Armed Home', 'armed_away': 'Armed Away',
+                    'armed_night': 'Armed Night', 'armed_vacation': 'Armed Vacation',
+                    'arming': 'Arming', 'pending': 'Pending',
+                    'triggered': 'Triggered'}.get(states(alarm_entity), states(alarm_entity)) }}
+          - action: notify.notify
+            continue_on_error: true
+            target:
+              entity_id: "{{ arrival_targets }}"
+            data:
+              title: "Disarm the alarm - {{ arriver_name }} arrived home"
+              message: "{{ arriver_name }} just arrived home and the alarm is {{ alarm_state_label }}. Use the Disarm button below to disarm it."
+              data:
+                tag: ring-disarm-reminder
+                clickAction: "{{ dashboard_path }}"
+                url: "{{ dashboard_path }}"
+                group: ring-alarm
+                push:
+                  interruption-level: critical
+                  sound:
+                    name: default
+                    critical: 1
+                    volume: 1.0
+                actions:
+                  - action: RING_DISARM
+                    title: Disarm now
+
+      - alias: Empty reminder with Arm buttons
+        conditions:
+          - condition: template
+            value_template: "{{ trigger.id in ['household_left', 'presence_cleared'] }}"
+          - condition: template
+            value_template: "{{ (empty_targets | count) > 0 }}"
+          - condition: template
+            value_template: "{{ is_state(alarm_entity, 'disarmed') }}"
+          - condition: template
+            value_template: >
+              {{ (household | count) > 0
+                 and (expand(household) | count >= household | unique | list | count)
+                 and (expand(household) | selectattr('state', 'in', ['unknown', 'unavailable']) | list | count) == 0 }}
+          - condition: template
+            value_template: >
+              {{ (expand(household) | selectattr('state', 'in', ['home', 'on']) | list | count) == 0 }}
+          - condition: and
+            conditions: !input extra_conditions
+        sequence:
+          - action: notify.notify
+            continue_on_error: true
+            target:
+              entity_id: "{{ empty_targets }}"
+            data:
+              title: "Arm the alarm - nobody is home"
+              message: "Everyone has left and the alarm is disarmed. Arm it with a button below."
+              data:
+                tag: ring-arm-reminder
+                clickAction: "{{ dashboard_path }}"
+                url: "{{ dashboard_path }}"
+                group: ring-alarm
+                actions:
+                  - action: RING_ARM_HOME
+                    title: Arm Home
+                  - action: RING_ARM_AWAY
+                    title: Arm Away
+
+      - alias: Handle the Disarm notification button
+        conditions:
+          - condition: trigger
+            id: quick_disarm
+        sequence:
+          - action: alarm_control_panel.alarm_disarm
+            continue_on_error: true
+            target:
+              entity_id: "{{ alarm_entity }}"
+
+      - alias: Handle the Arm Home notification button
+        conditions:
+          - condition: trigger
+            id: quick_arm_home
+        sequence:
+          - action: alarm_control_panel.alarm_arm_home
+            continue_on_error: true
+            target:
+              entity_id: "{{ alarm_entity }}"
+
+      - alias: Handle the Arm Away notification button
+        conditions:
+          - condition: trigger
+            id: quick_arm_away
+        sequence:
+          - action: alarm_control_panel.alarm_arm_away
+            continue_on_error: true
+            target:
+              entity_id: "{{ alarm_entity }}"
+
+mode: single
+max_exceeded: silent
+
+trace:
+  stored_traces: 20

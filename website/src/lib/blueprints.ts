@@ -49,6 +49,10 @@ export const shortBlurb: Record<string, string> = {
     'Motion lighting with separately selected lux sensing. Brightness and colour go out in one call, the previous light profile is remembered and restored before switch-off.',
   'forgot-to-turn-off':
     'Never turns anything on. Switches lights off only after every selected sensor stays clear for the full delay; unknown or unavailable sensors block switch-off instead of causing it.',
+  'everyone-left-lights-off':
+    'Switches selected lights off once every selected person, tracker or presence sensor is away. Presence is rechecked before each light so someone returning mid-run protects the rest.',
+  'ring-alarm-arm-disarm-reminders':
+    'Reminds the household to disarm on arrival and arm when everyone leaves, with notification buttons that disarm or arm directly. Button actions always work, even when reminder conditions block.',
 };
 
 export const bpNeeds: Record<string, string> = {
@@ -56,6 +60,8 @@ export const bpNeeds: Record<string, string> = {
   'bilresa-scroll-wheel': 'BILRESA via Matter · 3 event entities per used preset · lights',
   'myggspray-auto-lights': 'motion sensor · illuminance sensor · lights',
   'forgot-to-turn-off': 'motion / occupancy sensors · lights',
+  'everyone-left-lights-off': 'person / tracker / presence sensors · lights',
+  'ring-alarm-arm-disarm-reminders': 'alarm panel · household trackers · companion app',
 };
 
 /** Registry-row icon per blueprint. */
@@ -64,6 +70,8 @@ export const bpIcon: Record<string, string> = {
   'bilresa-scroll-wheel': 'dial',
   'myggspray-auto-lights': 'activity',
   'forgot-to-turn-off': 'bulbOff',
+  'everyone-left-lights-off': 'bulbOff',
+  'ring-alarm-arm-disarm-reminders': 'shield',
 };
 
 export function defaultValueFor(field: BpField): any {

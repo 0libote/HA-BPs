@@ -275,6 +275,48 @@ each light, so someone returning mid-run protects the remaining lights.
 
 [View the YAML](everyone-left-lights-off.yaml)
 
+## Alarm - Arm/Disarm Reminders with Notification Actions
+
+[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2F0libote%2FHA-BPs%2Fblob%2Fmain%2Fblueprints%2fring-alarm-arm-disarm-reminders.yaml)
+
+Manual import URL:
+
+```text
+https://github.com/0libote/HA-BPs/blob/main/blueprints/ring-alarm-arm-disarm-reminders.yaml
+```
+
+This reminds the household to disarm the alarm when someone arrives home
+while it is armed, and to arm it when everyone has left while it is
+disarmed. The reminders carry Disarm / Arm Home / Arm Away buttons that run
+the matching alarm command directly. It never arms or disarms on its own.
+
+### Configure
+
+1. Import the blueprint and select **Create automation**.
+2. Select the alarm control panel and the household members (person,
+   device tracker, or presence/occupancy/motion sensors).
+3. Select the notify entities for arrival reminders and for empty-house
+   reminders. Leave either list empty to skip that reminder.
+4. Set the dashboard path opened when a reminder is tapped, and optionally
+   add extra conditions, then save and test.
+
+Arrival notifies only when the alarm is armed (including arming, pending
+and triggered states). The empty reminder fires only when every selected
+member is away and none are unknown or unavailable. Extra conditions gate
+the two reminders; notification button actions always work.
+
+### Troubleshooting
+
+- No arrival reminder: confirm the arriving member's entity becomes `home`
+  (or `on`) and the alarm is in an armed state.
+- No empty reminder: confirm every selected member is away; unknown or
+  unavailable members intentionally block it.
+- Buttons do nothing: confirm the notification action event reaches Home
+  Assistant (companion app actions must not be renamed) and the alarm
+  panel is available.
+
+[View the YAML](ring-alarm-arm-disarm-reminders.yaml)
+
 ## Using the blueprints together
 
 Use one motion-lighting automation per set of lights. BILRESA is the manual

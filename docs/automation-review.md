@@ -1,6 +1,6 @@
 # Blueprint engineering review
 
-Scope: all four automation blueprints, their setup documentation, generated
+Scope: all six automation blueprints, their setup documentation, generated
 website catalogue, validation script and CI. There are no standalone Home
 Assistant script blueprints in this repository.
 
@@ -37,9 +37,11 @@ settling period. This conservative approach can release on delayed bulb updates,
 but avoids overwriting manual lighting. An explicit helper is more reliable than
 trying to infer the origin of every physical light change.
 
-Turn-on commands are per light, with colour support checks, Kelvin clamping and
-an on/off-only fallback. Errors from one device do not prevent remaining devices
-from being attempted. Existing learned-profile scenes remain optional. Restoring
+Turn-on commands per light retry up to three times with ON-feedback waits
+between attempts, instead of abandoning the session after a single pass;
+the stop message records the attempts. Turn-on commands are per light, with
+colour support checks, Kelvin clamping and an on/off-only fallback. Errors
+from one device do not prevent remaining devices from being attempted. Existing learned-profile scenes remain optional. Restoring
 an ON scene just before OFF may flash a bulb, so disable restoration if necessary.
 Temporary scenes are not restart-persistent; profile learning resumes on normal use.
 Manual takeover now records the new event profile when releasing ownership.
@@ -91,6 +93,27 @@ call, so presence returning mid-cleanup protects remaining lights.
 The safety net intentionally does not respect indefinite manual lighting: it
 still acts after its longer clear timeout and does not reset manual-override
 helpers. Choose the timeout and sensor coverage accordingly.
+
+### Everyone Left
+
+The raw "turn off when empty" automation called `light.turn_off` on `all`
+lights, so any new light was included silently and there was no fault
+isolation. The blueprint requires an explicit light list, rechecks presence
+immediately before each light, and continues past per-device errors. Unknown
+or unavailable presence entities block switch-off.
+
+### Alarm Arm/Disarm Reminders
+
+Three raw automations (arrival reminder, empty reminder, notification quick
+actions) shared one alarm panel, three household trackers and three phones,
+with the button handler as a separate automation that only works when kept
+alongside the other two. The combined blueprint keeps that trio in one
+place: arrival notifies while armed, empty notifies while disarmed and fully
+away, and the `RING_DISARM` / `RING_ARM_HOME` / `RING_ARM_AWAY` button
+actions run the matching alarm command unconditionally. The original empty
+reminder treated unknown trackers as away; the blueprint blocks on
+unknown/unavailable instead, matching the Everyone Left safety rule. Empty
+notify lists skip that reminder rather than calling notify with no target.
 
 ### Doorbell
 
