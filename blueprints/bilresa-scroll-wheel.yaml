@@ -842,7 +842,7 @@ actions:
     then:
       - action: input_boolean.turn_on
         target:
-          entity_id: "{{ manual_override }}"
+          entity_id: !input manual_override
       - alias: Confirm manual priority before changing lights
         wait_template: >-
           {{ expand(manual_override) | count >= manual_override | unique | list | count and

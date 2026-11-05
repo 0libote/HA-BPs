@@ -207,7 +207,7 @@ actions:
           - action: notify.notify
             continue_on_error: true
             target:
-              entity_id: "{{ arrival_targets }}"
+              entity_id: !input arrival_notify_targets
             data:
               title: "Disarm the alarm - {{ arriver_name }} arrived home"
               message: "{{ arriver_name }} just arrived home and the alarm is {{ alarm_state_label }}. Use the Disarm button below to disarm it."
@@ -248,7 +248,7 @@ actions:
           - action: notify.notify
             continue_on_error: true
             target:
-              entity_id: "{{ empty_targets }}"
+              entity_id: !input empty_notify_targets
             data:
               title: "Arm the alarm - nobody is home"
               message: "Everyone has left and the alarm is disarmed. Arm it with a button below."
@@ -271,7 +271,7 @@ actions:
           - action: alarm_control_panel.alarm_disarm
             continue_on_error: true
             target:
-              entity_id: "{{ alarm_entity }}"
+              entity_id: !input alarm_panel
 
       - alias: Handle the Arm Home notification button
         conditions:
@@ -281,7 +281,7 @@ actions:
           - action: alarm_control_panel.alarm_arm_home
             continue_on_error: true
             target:
-              entity_id: "{{ alarm_entity }}"
+              entity_id: !input alarm_panel
 
       - alias: Handle the Arm Away notification button
         conditions:
@@ -291,7 +291,7 @@ actions:
           - action: alarm_control_panel.alarm_arm_away
             continue_on_error: true
             target:
-              entity_id: "{{ alarm_entity }}"
+              entity_id: !input alarm_panel
 
 mode: single
 max_exceeded: silent
