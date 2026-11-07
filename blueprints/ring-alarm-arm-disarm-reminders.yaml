@@ -24,8 +24,14 @@ blueprint:
     - Unknown or unavailable presence entities block the empty reminder so a
       tracker fault cannot nag or mislead.
 
-    Designed for the Home Assistant companion app: the reminder data carries
-    critical push options and action buttons. Other notifiers receive the
+    Designed for the Home Assistant companion app: each selected notify
+    entity (for example notify.olivers_iphone) is notified through its
+    matching companion-app service (for example
+    notify.mobile_app_olivers_iphone) so action buttons, tags and
+    critical push options work. Plain notify.send_message cannot carry
+    those button payloads, and the legacy notify.notify group call
+    cannot target notify entities, so the blueprint calls the
+    per-device companion service directly. Other notifiers receive the
     same title and message; platform-specific keys they do not understand
     are ignored by their integration.
 
@@ -204,27 +210,32 @@ actions:
                     'armed_night': 'Armed Night', 'armed_vacation': 'Armed Vacation',
                     'arming': 'Arming', 'pending': 'Pending',
                     'triggered': 'Triggered'}.get(states(alarm_entity), states(alarm_entity)) }}
-          - action: notify.notify
-            continue_on_error: true
-            target:
-              entity_id: !input arrival_notify_targets
-            data:
-              title: "Disarm the alarm - {{ arriver_name }} arrived home"
-              message: "{{ arriver_name }} just arrived home and the alarm is {{ alarm_state_label }}. Use the Disarm button below to disarm it."
-              data:
-                tag: ring-disarm-reminder
-                clickAction: "{{ dashboard_path }}"
-                url: "{{ dashboard_path }}"
-                group: ring-alarm
-                push:
-                  interruption-level: critical
-                  sound:
-                    name: default
-                    critical: 1
-                    volume: 1.0
-                actions:
-                  - action: RING_DISARM
-                    title: Disarm now
+              arrival_title: "Disarm the alarm - {{ arriver_name }} arrived home"
+              arrival_message: "{{ arriver_name }} just arrived home and the alarm is {{ alarm_state_label }}. Use the Disarm button below to disarm it."
+          - repeat:
+              for_each: "{{ arrival_targets }}"
+              sequence:
+                - variables:
+                    companion_service: "{{ 'notify.mobile_app_' + repeat.item.split('.')[1] }}"
+                - action: "{{ companion_service }}"
+                  continue_on_error: true
+                  data:
+                    title: "{{ arrival_title }}"
+                    message: "{{ arrival_message }}"
+                    data:
+                      tag: ring-disarm-reminder
+                      clickAction: "{{ dashboard_path }}"
+                      url: "{{ dashboard_path }}"
+                      group: ring-alarm
+                      push:
+                        interruption-level: critical
+                        sound:
+                          name: default
+                          critical: 1
+                          volume: 1.0
+                      actions:
+                        - action: RING_DISARM
+                          title: Disarm now
 
       - alias: Empty reminder with Arm buttons
         conditions:
@@ -245,23 +256,29 @@ actions:
           - condition: and
             conditions: !input extra_conditions
         sequence:
-          - action: notify.notify
-            continue_on_error: true
-            target:
-              entity_id: !input empty_notify_targets
-            data:
-              title: "Arm the alarm - nobody is home"
-              message: "Everyone has left and the alarm is disarmed. Arm it with a button below."
-              data:
-                tag: ring-arm-reminder
-                clickAction: "{{ dashboard_path }}"
-                url: "{{ dashboard_path }}"
-                group: ring-alarm
-                actions:
-                  - action: RING_ARM_HOME
-                    title: Arm Home
-                  - action: RING_ARM_AWAY
-                    title: Arm Away
+          - variables:
+              empty_title: "Arm the alarm - nobody is home"
+              empty_message: "Everyone has left and the alarm is disarmed. Arm it with a button below."
+          - repeat:
+              for_each: "{{ empty_targets }}"
+              sequence:
+                - variables:
+                    companion_service: "{{ 'notify.mobile_app_' + repeat.item.split('.')[1] }}"
+                - action: "{{ companion_service }}"
+                  continue_on_error: true
+                  data:
+                    title: "{{ empty_title }}"
+                    message: "{{ empty_message }}"
+                    data:
+                      tag: ring-arm-reminder
+                      clickAction: "{{ dashboard_path }}"
+                      url: "{{ dashboard_path }}"
+                      group: ring-alarm
+                      actions:
+                        - action: RING_ARM_HOME
+                          title: Arm Home
+                        - action: RING_ARM_AWAY
+                          title: Arm Away
 
       - alias: Handle the Disarm notification button
         conditions:
