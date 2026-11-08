@@ -42,9 +42,37 @@ def fixture_inputs(blueprint: Blueprint) -> dict:
         "presence_sensor": ["binary_sensor.presence"],
         "illuminance_sensor": ["sensor.lux"],
         "target_lights": ["light.test"],
+        "alarm_panel": "alarm_control_panel.test",
+        "household_members": ["person.test"],
     }
-    return {key: domains[key] for key, value in blueprint.inputs.items()
-            if "default" not in value}
+    fixtures: dict = {}
+    for key, value in blueprint.inputs.items():
+        if "default" in value:
+            continue
+        if key in domains:
+            fixtures[key] = domains[key]
+            continue
+        # Infer a valid entity for new required inputs from their selector
+        # so adding a blueprint does not break validation with a KeyError.
+        selector = value.get("selector", {}) if isinstance(value, dict) else {}
+        entity_selector = selector.get("entity", {}) if isinstance(selector, dict) else {}
+        if isinstance(entity_selector, dict):
+            multiple = entity_selector.get("multiple", False)
+            filt = entity_selector.get("filter")
+            filters = filt if isinstance(filt, list) else [filt] if isinstance(filt, dict) else []
+            domain = None
+            for entry in filters:
+                if isinstance(entry, dict) and "domain" in entry:
+                    domain = entry["domain"]
+                    break
+            entity_id = f"{domain or 'test'}.test"
+            fixtures[key] = [entity_id] if multiple else entity_id
+            continue
+        raise KeyError(
+            f"No fixture for required blueprint input {key!r}; "
+            f"add it to fixture_inputs() domains"
+        )
+    return fixtures
 
 
 async def main() -> None:
