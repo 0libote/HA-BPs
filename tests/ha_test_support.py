@@ -19,6 +19,33 @@ async def create_hass() -> HomeAssistant:
     log("constructing HomeAssistant")
     hass = HomeAssistant(tempfile.mkdtemp(prefix="ha-blueprint-test-"))
     hass.config_entries = ConfigEntries(hass, {})
+    # Newer HA blocks entity_registry.async_load on config entries being
+    # initialized; the real bootstrap does this during startup.
+    log("starting config_entries.async_initialize")
+    try:
+        await asyncio.wait_for(hass.config_entries.async_initialize(), timeout=60)
+    except (asyncio.TimeoutError, TimeoutError) as err:
+        log("TIMEOUT config_entries.async_initialize after 60s")
+        raise
+    except Exception:
+        # Fall back to unblocking the waiters directly on versions where
+        # initialize needs more of hass to be set up.
+        if hasattr(hass.config_entries, "_initialized"):
+            try:
+                hass.config_entries._initialized.set()
+            except Exception:
+                pass
+        else:
+            raise
+    else:
+        # async_initialize sets the event when it loads any stored entries;
+        # ensure waiters are released even if it returned early.
+        if hasattr(hass.config_entries, "_initialized"):
+            try:
+                hass.config_entries._initialized.set()
+            except Exception:
+                pass
+    log("finished config_entries.async_initialize")
     loader.async_setup(hass)
     # Device registry setup became explicit after the 2025.7 baseline.
     if hasattr(device_registry, "async_setup"):
