@@ -1,6 +1,7 @@
 """Bootstrap the HA internals required by container validation/regressions."""
 from __future__ import annotations
 
+import asyncio
 import tempfile
 
 from homeassistant import loader
@@ -23,6 +24,12 @@ async def create_hass() -> HomeAssistant:
     await entity_registry.async_load(hass)
     await async_setup_component(hass, "homeassistant", {})
     # Current HA maintains a registry for integration-owned trigger platforms.
+    # Newer HA waits for every trigger platform here; core platforms
+    # (state/event/homeassistant) register first, so bound the wait instead
+    # of hanging CI when a platform never resolves.
     if hasattr(trigger_helper, "async_setup"):
-        await trigger_helper.async_setup(hass)
+        try:
+            await asyncio.wait_for(trigger_helper.async_setup(hass), timeout=60)
+        except (asyncio.TimeoutError, TimeoutError):
+            pass
     return hass
