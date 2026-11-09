@@ -239,12 +239,28 @@ actions:
               arriver_targets_fuzzy: >
                 {% set ns = namespace(matched=[]) %}
                 {% set arriver_lower = arriver_slug | lower %}
-                {% set arriver_first = arriver_lower.split('_')[0].split('-')[0] %}
+                {% set arriver_parts = arriver_lower.replace('-', '_').split('_') %}
                 {% for target in arrival_targets %}
                 {% if '.' in target %}
                 {% set suffix = target.split('.')[1] | lower %}
-                {% set target_first = suffix.split('_')[0].split('-')[0] %}
-                {% if arriver_lower in suffix or suffix in arriver_lower or (arriver_first | count >= 3 and arriver_first in suffix) or (target_first | count >= 3 and target_first in arriver_lower) %}
+                {% set target_parts = suffix.replace('-', '_').split('_') %}
+                {% set hit = namespace(found=false) %}
+                {% if arriver_lower in suffix or suffix in arriver_lower %}
+                {% set hit.found = true %}
+                {% endif %}
+                {% for ap in arriver_parts if not hit.found %}
+                {% set stem = ap[:-1] if ap.endswith('s') and ap | count > 3 else ap %}
+                {% if stem | count >= 3 and stem in suffix %}
+                {% set hit.found = true %}
+                {% endif %}
+                {% endfor %}
+                {% for tp in target_parts if not hit.found %}
+                {% set stem = tp[:-1] if tp.endswith('s') and tp | count > 3 else tp %}
+                {% if stem | count >= 3 and stem in arriver_lower %}
+                {% set hit.found = true %}
+                {% endif %}
+                {% endfor %}
+                {% if hit.found %}
                 {% set ns.matched = ns.matched + [target] %}
                 {% endif %}
                 {% endif %}
