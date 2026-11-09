@@ -11,8 +11,12 @@ blueprint:
 
     Behaviour:
     - Arrival: when any selected household member arrives home while the alarm
-      is armed (or arming/pending/triggered), notifies the arrival targets
-      with a Disarm button.
+      is armed (or arming/pending/triggered), notifies only the arriver's
+      own notification targets with a Disarm button. The arriver is matched
+      to its notify entities by device tracker and by name, so list every
+      household member's notify entity; if nothing matches the arriver, no
+      arrival reminder is sent. Binary-sensor arrivals still notify every
+      arrival target because no owner can be determined.
     - Empty: when a household member leaves and every selected member is away
       while the alarm is disarmed, notifies the empty targets with Arm Home
       and Arm Away buttons.
@@ -86,7 +90,7 @@ blueprint:
       input:
         arrival_notify_targets:
           name: Arrival Notification Targets
-          description: Notify entities told to disarm when someone arrives. Leave empty to skip the arrival reminder.
+          description: Notify entities told to disarm when someone arrives. Only the arriver's own entities are notified (matched by device tracker, then by name), so list every household member's notify entity here. Leave empty to skip the arrival reminder.
           default: []
           selector:
             entity:
@@ -200,11 +204,22 @@ actions:
             conditions: !input extra_conditions
         sequence:
           - variables:
+              arriver_entity: "{{ trigger.entity_id }}"
               arriver_name: >
                 {{ trigger.to_state.attributes.friendly_name
                    if trigger.to_state is not none
                    and trigger.to_state.attributes.get('friendly_name') is not none
                    else trigger.entity_id }}
+              arriver_domain: >
+                {{ trigger.entity_id.split('.')[0]
+                   if trigger.entity_id is defined and '.' in trigger.entity_id
+                   else '' }}
+              arriver_slug: >
+                {{ trigger.entity_id.split('.')[1]
+                   if trigger.entity_id is defined and '.' in trigger.entity_id
+                   else '' }}
+              arriver_slugs: >
+                {{ (([state_attr(trigger.entity_id, 'device_trackers')] if state_attr(trigger.entity_id, 'device_trackers') is string else (state_attr(trigger.entity_id, 'device_trackers') or [])) | map('replace', 'device_tracker.', '') | list) if trigger.entity_id is defined and '.' in trigger.entity_id and trigger.entity_id.split('.')[0] == 'person' else ([trigger.entity_id.split('.')[1]] if trigger.entity_id is defined and '.' in trigger.entity_id and trigger.entity_id.split('.')[0] == 'device_tracker' else []) }}
               alarm_state_label: >
                 {{ {'armed_home': 'Armed Home', 'armed_away': 'Armed Away',
                     'armed_night': 'Armed Night', 'armed_vacation': 'Armed Vacation',
@@ -212,8 +227,33 @@ actions:
                     'triggered': 'Triggered'}.get(states(alarm_entity), states(alarm_entity)) }}
               arrival_title: "Disarm the alarm - {{ arriver_name }} arrived home"
               arrival_message: "{{ arriver_name }} just arrived home and the alarm is {{ alarm_state_label }}. Use the Disarm button below to disarm it."
+          - variables:
+              arriver_targets_exact: >
+                {% set ns = namespace(matched=[]) %}
+                {% for target in arrival_targets %}
+                {% if '.' in target and target.split('.')[1] in arriver_slugs %}
+                {% set ns.matched = ns.matched + [target] %}
+                {% endif %}
+                {% endfor %}
+                {{ ns.matched }}
+              arriver_targets_fuzzy: >
+                {% set ns = namespace(matched=[]) %}
+                {% set arriver_lower = arriver_slug | lower %}
+                {% set arriver_first = arriver_lower.split('_')[0].split('-')[0] %}
+                {% for target in arrival_targets %}
+                {% if '.' in target %}
+                {% set suffix = target.split('.')[1] | lower %}
+                {% set target_first = suffix.split('_')[0].split('-')[0] %}
+                {% if arriver_lower in suffix or suffix in arriver_lower or (arriver_first | count >= 3 and arriver_first in suffix) or (target_first | count >= 3 and target_first in arriver_lower) %}
+                {% set ns.matched = ns.matched + [target] %}
+                {% endif %}
+                {% endif %}
+                {% endfor %}
+                {{ ns.matched }}
+              arriver_targets: >
+                {{ (arriver_targets_exact if arriver_targets_exact | count > 0 else arriver_targets_fuzzy) if arriver_domain in ['person', 'device_tracker'] else arrival_targets }}
           - repeat:
-              for_each: "{{ arrival_targets }}"
+              for_each: "{{ arriver_targets }}"
               sequence:
                 - variables:
                     companion_service: "{{ 'notify.mobile_app_' + repeat.item.split('.')[1] }}"

@@ -301,7 +301,13 @@ the matching alarm command directly. It never arms or disarms on its own.
    add extra conditions, then save and test.
 
 Arrival notifies only when the alarm is armed (including arming, pending
-and triggered states). The empty reminder fires only when every selected
+and triggered states), and only the arriver's own notification targets are
+notified: the arriver is matched to its notify entities by device tracker
+first, then by name (for example `person.nadine` matches
+`notify.nadines_iphone`). List every household member's notify entity in
+the arrival targets; if nothing matches the arriver, no arrival reminder
+is sent, and binary-sensor arrivals still notify every arrival target
+because no owner can be determined. The empty reminder fires only when every selected
 member is away and none are unknown or unavailable. Extra conditions gate
 the two reminders; notification button actions always work.
 
@@ -309,6 +315,10 @@ the two reminders; notification button actions always work.
 
 - No arrival reminder: confirm the arriving member's entity becomes `home`
   (or `on`) and the alarm is in an armed state.
+- Arrival reminder goes to the wrong person, or nobody: confirm each
+  member's notify entity name contains their person/device-tracker name
+  (for example `person.nadine` needs `notify.nadines_iphone` listed), and
+  that every member's notify entity is in the arrival targets.
 - No empty reminder: confirm every selected member is away; unknown or
   unavailable members intentionally block it.
 - Buttons do nothing: confirm the notification action event reaches Home
