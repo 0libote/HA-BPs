@@ -2,7 +2,7 @@
 import HABase from '../../layouts/HABase.astro';
 import Icon from '../../components/Icon.astro';
 import ShowcaseApp from '../../components/ha/ShowcaseApp';
-import { blueprints, getBlueprint } from '../../lib/blueprints';
+import { blueprints, getBlueprint, toShowcaseBlueprint } from '../../lib/blueprints';
 import '../../styles/ha-app.css';
 
 export function getStaticPaths() {
@@ -12,6 +12,7 @@ export function getStaticPaths() {
 const { slug } = Astro.params;
 const bp = getBlueprint(slug ?? '');
 if (!bp) throw new Error(`Unknown blueprint: ${slug}`);
+const showcaseBp = toShowcaseBlueprint(bp);
 ---
 <HABase title={`${bp.name} — showcase`} active="showcase" wide>
   <div class="crumb-row">
@@ -27,7 +28,7 @@ if (!bp) throw new Error(`Unknown blueprint: ${slug}`);
     <h1>{bp.name}</h1>
   </div>
 
-  <ShowcaseApp blueprint={bp} client:load />
+  <ShowcaseApp blueprint={showcaseBp} client:load />
 
   <p class="footnote">
     Sections open and collapse exactly as declared in <span class="mono">{bp.file}</span>.

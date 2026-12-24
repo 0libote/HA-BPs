@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  type Blueprint,
+  type ShowcaseBlueprint,
   buildAutomationYaml,
   initialValues,
 } from '../../lib/blueprints';
@@ -67,7 +67,7 @@ function Description({ text }: Readonly<{ text: string }>) {
 }
 
 export interface ShowcaseAppProps {
-  blueprint: Blueprint;
+  blueprint: ShowcaseBlueprint;
   storeKey?: string;
 }
 
