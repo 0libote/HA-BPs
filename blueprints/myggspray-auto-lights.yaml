@@ -295,22 +295,27 @@ conditions: []
 
 actions:
   - alias: Require a real device trigger
-    condition: template
-    value_template: "{{ trigger is defined and trigger.id is defined }}"
+    if: >
+      {{ trigger is not defined or trigger.id is not defined or
+         (trigger.id == 'reconcile' and states[active_scene_entity] is none) }}
+    then:
+      - stop: No device trigger or active motion session.
 
   - variables:
-      session_active: "{{ states[active_scene_entity] is not none }}"
       sensors_healthy: >
+        {% set sensors = expand(motion_sensors) %}
         {{ motion_sensors | count > 0 and
-           expand(motion_sensors) | count >= motion_sensors | unique | list | count and
-           expand(motion_sensors) | rejectattr('state', 'in', ['on', 'off']) | list | count == 0 }}
+           sensors | count >= motion_sensors | unique | list | count and
+           sensors | rejectattr('state', 'in', ['on', 'off']) | list | count == 0 }}
       lights_healthy: >
+        {% set lights = expand(target_lights) %}
         {{ target_lights | count > 0 and
-           expand(target_lights) | count >= target_lights | unique | list | count and
-           expand(target_lights) | rejectattr('state', 'in', ['on', 'off']) | list | count == 0 }}
+           lights | count >= target_lights | unique | list | count and
+           lights | rejectattr('state', 'in', ['on', 'off']) | list | count == 0 }}
       override_clear: >
-        {{ expand(manual_override) | count >= manual_override | unique | list | count and
-           expand(manual_override) | rejectattr('state', 'eq', 'off') | list | count == 0 }}
+        {% set overrides = expand(manual_override) %}
+        {{ overrides | count >= manual_override | unique | list | count and
+           overrides | rejectattr('state', 'eq', 'off') | list | count == 0 }}
       clear_seconds: >
         {% if clear_duration is mapping %}
           {% set duration = timedelta(**clear_duration) %}
@@ -334,7 +339,7 @@ actions:
       - alias: Release ownership after restart or automation reload
         conditions: "{{ trigger.id == 'reset' }}"
         sequence:
-          - if: "{{ session_active }}"
+          - if: "{{ states[active_scene_entity] is not none }}"
             then:
               - action: scene.delete
                 continue_on_error: true
@@ -343,7 +348,7 @@ actions:
           - stop: Relearn profiles and require fresh motion after restart/reload.
 
       - alias: Reconcile an active motion session
-        conditions: "{{ session_active }}"
+        conditions: "{{ states[active_scene_entity] is not none }}"
         sequence:
           - variables:
               session_age: >
