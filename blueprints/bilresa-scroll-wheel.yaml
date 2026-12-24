@@ -525,28 +525,31 @@ triggers:
 
 actions:
   # HA strips rendered variable whitespace; non-string attributes fall through to the legacy render.
-  - alias: Require a real device trigger
-    condition: template
-    value_template: >-
-      {% set event_type = trigger.to_state.attributes.get('event_type', '')
-         if trigger is defined and trigger.to_state is defined and trigger.to_state is not none else '' %}
-      {{
-        trigger is defined
-        and trigger.id is defined
-        and trigger.to_state is defined
-        and trigger.to_state is not none
-        and (
-          event_type is not string
-          or (event_type | trim | lower) in [
-            'multi_press_1', 'multi_press_2', 'multi_press_3',
-            'multi_press_4', 'multi_press_5', 'multi_press_6',
-            'multi_press_7', 'multi_press_8', 'short_release',
-            'single_short_release', 'double_short_release', 'single_press',
-            'double_press', 'single', 'double', 'click', 'tap',
-            'long_release', 'hold_release'
-          ]
-        )
-      }}
+  - alias: Ignore non-device or non-gesture events
+    if:
+      - condition: template
+        value_template: >-
+          {% set event_type = trigger.to_state.attributes.get('event_type', '')
+             if trigger is defined and trigger.to_state is defined and trigger.to_state is not none else '' %}
+          {{
+            trigger is not defined
+            or trigger.id is not defined
+            or trigger.to_state is not defined
+            or trigger.to_state is none
+            or (
+              event_type is string
+              and (event_type | trim | lower) not in [
+                'multi_press_1', 'multi_press_2', 'multi_press_3',
+                'multi_press_4', 'multi_press_5', 'multi_press_6',
+                'multi_press_7', 'multi_press_8', 'short_release',
+                'single_short_release', 'double_short_release', 'single_press',
+                'double_press', 'single', 'double', 'click', 'tap',
+                'long_release', 'hold_release'
+              ]
+            )
+          }}
+    then:
+      - stop: Ignored non-gesture event
 
 
   # ------------------------------------------------------------
