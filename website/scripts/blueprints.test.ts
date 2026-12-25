@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parse } from 'yaml';
-import { blueprints, buildAutomationYaml, initialValues } from '../src/lib/blueprints.ts';
+import {
+  blueprints,
+  buildAutomationYaml,
+  initialValues,
+  toShowcaseBlueprint,
+} from '../src/lib/blueprints.ts';
 import { reconcileRows, type RowState } from '../src/lib/keyedRows.ts';
 
 for (const blueprint of blueprints) {
@@ -14,6 +19,22 @@ for (const blueprint of blueprints) {
     assert.equal(exported.use_blueprint.path, `0libote/${blueprint.file}`);
   });
 }
+
+test('showcase payload drops docs markdown and raw YAML but keeps editor inputs', () => {
+  for (const blueprint of blueprints) {
+    const showcase = toShowcaseBlueprint(blueprint);
+    assert.equal('docsMarkdown' in showcase, false);
+    assert.equal('rawYaml' in showcase, false);
+    assert.equal(showcase.slug, blueprint.slug);
+    assert.equal(showcase.file, blueprint.file);
+    assert.deepEqual(showcase.sections, blueprint.sections);
+    assert.deepEqual(initialValues(showcase), initialValues(blueprint));
+    assert.equal(
+      buildAutomationYaml(showcase, initialValues(showcase), showcase.name),
+      buildAutomationYaml(blueprint, initialValues(blueprint), blueprint.name),
+    );
+  }
+});
 
 test('doorbell export preserves nested custom action data', () => {
   const blueprint = blueprints.find((bp) => bp.slug === 'doorbell-announcement')!;

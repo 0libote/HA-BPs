@@ -37,8 +37,15 @@ export interface Blueprint {
   rawYaml: string;
 }
 
+export type ShowcaseBlueprint = Omit<Blueprint, 'docsMarkdown' | 'rawYaml'>;
+
 export const blueprints: Blueprint[] = (data as any).blueprints;
 export const getBlueprint = (slug: string) => blueprints.find((b) => b.slug === slug);
+
+export function toShowcaseBlueprint(bp: Blueprint): ShowcaseBlueprint {
+  const { docsMarkdown: _docsMarkdown, rawYaml: _rawYaml, ...showcase } = bp;
+  return showcase;
+}
 
 export const shortBlurb: Record<string, string> = {
   'doorbell-announcement':
@@ -90,14 +97,18 @@ export function defaultValueFor(field: BpField): any {
   }
 }
 
-export function initialValues(bp: Blueprint): Record<string, any> {
+export function initialValues(bp: Pick<Blueprint, 'sections'>): Record<string, any> {
   const out: Record<string, any> = {};
   for (const s of bp.sections) for (const f of s.fields) out[f.key] = defaultValueFor(f);
   return out;
 }
 
 /** Build a HA-style automation YAML preview from current showcase values. */
-export function buildAutomationYaml(bp: Blueprint, values: Record<string, any>, automationName: string): string {
+export function buildAutomationYaml(
+  bp: Pick<Blueprint, 'file' | 'name' | 'sections'>,
+  values: Record<string, any>,
+  automationName: string,
+): string {
   const inputs: Record<string, any> = {};
   for (const section of bp.sections) {
     for (const field of section.fields) {
