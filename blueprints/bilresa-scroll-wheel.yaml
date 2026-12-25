@@ -524,9 +524,32 @@ triggers:
 # ==============================================================
 
 actions:
-  - alias: Require a real device trigger
-    condition: template
-    value_template: "{{ trigger is defined and trigger.id is defined and trigger.to_state is defined and trigger.to_state is not none }}"
+  # HA strips rendered variable whitespace; non-string attributes fall through to the legacy render.
+  - alias: Ignore non-device or non-gesture events
+    if:
+      - condition: template
+        value_template: >-
+          {% set event_type = trigger.to_state.attributes.get('event_type', '')
+             if trigger is defined and trigger.to_state is defined and trigger.to_state is not none else '' %}
+          {{
+            trigger is not defined
+            or trigger.id is not defined
+            or trigger.to_state is not defined
+            or trigger.to_state is none
+            or (
+              event_type is string
+              and (event_type | trim | lower) not in [
+                'multi_press_1', 'multi_press_2', 'multi_press_3',
+                'multi_press_4', 'multi_press_5', 'multi_press_6',
+                'multi_press_7', 'multi_press_8', 'short_release',
+                'single_short_release', 'double_short_release', 'single_press',
+                'double_press', 'single', 'double', 'click', 'tap',
+                'long_release', 'hold_release'
+              ]
+            )
+          }}
+    then:
+      - stop: Ignored non-gesture event
 
 
   # ------------------------------------------------------------
@@ -730,6 +753,7 @@ actions:
       active_colours: >-
         {% set ns = namespace(items=[]) %}
 
+        {% if trigger.id.endswith('_centre') %}
         {% if chosen_colours | count > 0 and chosen_colours[0] is string %}
 
           {% for colour_name in legacy_colour_order %}
@@ -741,20 +765,28 @@ actions:
         {% else %}
 
           {% for item in chosen_colours %}
-            {% if
-              item is mapping
-              and item.colour is defined
-              and item.colour is sequence
-              and item.colour is not string
-              and item.colour | count == 3
-              and item.colour | select('number') | list | count == 3
-              and item.colour | min >= 0
-              and item.colour | max <= 255
-            %}
-              {% set ns.items = ns.items + [item.colour] %}
+            {% if item is mapping and item.colour is defined %}
+              {% set colour = item.colour %}
+              {% if
+                colour is sequence
+                and colour is not string
+                and colour | count == 3
+              %}
+                {% set values = colour | list %}
+                {% if
+                  values[0] is number
+                  and values[1] is number
+                  and values[2] is number
+                  and values | min >= 0
+                  and values | max <= 255
+                %}
+                  {% set ns.items = ns.items + [colour] %}
+                {% endif %}
+              {% endif %}
             {% endif %}
           {% endfor %}
 
+        {% endif %}
         {% endif %}
 
         {{ ns.items }}
@@ -795,11 +827,6 @@ actions:
         and 0 <= (as_timestamp(now()) - as_timestamp(trigger.to_state.state, 0)) < 30
         and not (event_type_lower == 'short_release' and
           (trigger.to_state.attributes.get('event_types', []) | select('match', '^multi_press_') | list | count > 0))
-        and event_type_lower in ['multi_press_1', 'multi_press_2', 'multi_press_3',
-            'multi_press_4', 'multi_press_5', 'multi_press_6', 'multi_press_7', 'multi_press_8', 'short_release',
-            'single_short_release', 'double_short_release', 'single_press',
-            'double_press', 'single', 'double', 'click', 'tap',
-            'long_release', 'hold_release']
       }}
 
 
@@ -817,17 +844,23 @@ actions:
         {{ ns.lights }}
       rgb_lights: >-
         {% set ns = namespace(lights=[]) %}
+        {% if active_colours %}
         {% for light in expand(target_lights) %}
           {% if light.attributes.get('supported_color_modes', [])
                 | select('in', ['rgb', 'rgbw', 'rgbww', 'hs', 'xy']) | list | count > 0 %}
             {% set ns.lights = ns.lights + [light.entity_id] %}
           {% endif %}
         {% endfor %}
+        {% endif %}
         {{ ns.lights }}
 
   - variables:
       rgb_on_lights: >-
+        {% if active_colours %}
         {{ expand(rgb_lights) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}
+        {% else %}
+        {{ [] }}
+        {% endif %}
       right_targets: "{{ dimmable_on_lights if on_lights | count > 0 else target_lights }}"
 
   - condition: template
